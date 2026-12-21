@@ -100,8 +100,8 @@ elif ss.step == "result":
         else:
             try:
                 save_response(ss.answers, fit, sentences)
-            except Exception:
-                st.error("저장 중 문제가 생겼어요. 잠시 후 다시 눌러 주세요.")
+            except Exception as e:
+                st.error(f"저장 중 문제가 생겼어요: {type(e).__name__}: {e}")
                 st.stop()
             ss.fit = fit
             ss.submitted = True
