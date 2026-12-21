@@ -63,15 +63,25 @@ LOCAL_CSV = os.path.join(os.path.dirname(__file__), "data", "responses.csv")
 
 
 def secret(key: str, default=""):
-    """secrets.toml이 없어도 오류 없이 값을 읽는다."""
+    """secrets가 없어도 오류 없이 값을 읽는다."""
     try:
         return st.secrets.get(key, default)
     except Exception:
         return default
 
 
+def _key_info():
+    """서비스 계정 키: JSON 파일 내용을 통째로 붙여 넣은 gcp_json을 읽는다."""
+    raw = secret("gcp_json", None)
+    if raw:
+        import json
+        return json.loads(raw)
+    info = secret("gcp_service_account", None)
+    return dict(info) if info else None
+
+
 def _use_sheet() -> bool:
-    return bool(secret("gcp_service_account", None)) and bool(secret("sheet_url", None))
+    return bool(secret("gcp_json", None) or secret("gcp_service_account", None)) and bool(secret("sheet_url", None))
 
 
 @st.cache_resource
@@ -80,7 +90,7 @@ def _worksheet():
     from google.oauth2.service_account import Credentials
 
     creds = Credentials.from_service_account_info(
-        dict(st.secrets["gcp_service_account"]),
+        _key_info(),
         scopes=["https://www.googleapis.com/auth/spreadsheets"],
     )
     ws = gspread.authorize(creds).open_by_url(st.secrets["sheet_url"]).sheet1
@@ -97,7 +107,7 @@ def save_response(answers: dict[int, int], fit: int, sentences: dict[int, int | 
     row += ["" if sentences.get(n) is None else sentences[n] for n in range(1, len(DESCRIPTION) + 1)]
     if _use_sheet():
         _worksheet().append_row(row, value_input_option="RAW")
-    else:  # 구글 시트 설정이 없으면 내 컴퓨터에 CSV로 저장(테스트용)
+    else:  # 구글 시트 설정이 없으면 CSV로 저장(테스트용)
         os.makedirs(os.path.dirname(LOCAL_CSV), exist_ok=True)
         new = not os.path.exists(LOCAL_CSV)
         pd.DataFrame([row], columns=COLUMNS).to_csv(LOCAL_CSV, mode="a", header=new, index=False)
